@@ -2,10 +2,9 @@
 Health check router for MemoryCore API.
 """
 
-from fastapi import APIRouter, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter
 
-from app.database import get_session, check_database_connection
+from app.database import check_database_connection
 from app.services.embedding_service import get_embedding_service
 
 router = APIRouter(prefix="/health", tags=["Health"])

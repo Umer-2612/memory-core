@@ -2,7 +2,6 @@
 Conversation repository for database operations.
 """
 
-from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
@@ -56,7 +55,7 @@ class ConversationRepository:
         query = select(Conversation).where(Conversation.user_id == user_id)
 
         if active_only:
-            query = query.where(Conversation.is_active == True)
+            query = query.where(Conversation.is_active.is_(True))
 
         query = query.order_by(desc(Conversation.updated_at)).offset(skip).limit(limit)
 

@@ -5,7 +5,6 @@ Provides FREE local embeddings using the all-MiniLM-L6-v2 model.
 
 import logging
 from functools import lru_cache
-from typing import Optional
 
 import numpy as np
 

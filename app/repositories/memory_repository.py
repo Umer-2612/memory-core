@@ -6,8 +6,7 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
-from pgvector.sqlalchemy import Vector
-from sqlalchemy import select, update, delete, func, desc
+from sqlalchemy import select, delete, func, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.memory import Memory
