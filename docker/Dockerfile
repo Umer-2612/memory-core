@@ -35,7 +35,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user
-RUN groupadd -r memorycore && useradd -r -g memorycore memorycore
+RUN groupadd -r memorycore && useradd -r -m -g memorycore memorycore \
+    && mkdir -p /home/memorycore/.cache \
+    && chown -R memorycore:memorycore /home/memorycore
 
 # Copy virtual environment from builder
 COPY --from=builder /opt/venv /opt/venv
