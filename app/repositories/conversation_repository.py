@@ -123,6 +123,7 @@ class ConversationRepository:
 
         conversation.is_active = False
         await self.session.flush()
+        await self.session.refresh(conversation)
         return conversation
 
     async def delete(self, conversation_id: UUID) -> bool:
