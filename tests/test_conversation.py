@@ -3,10 +3,11 @@ Tests for conversation endpoints.
 """
 
 import pytest
+import pytest_asyncio
 from httpx import AsyncClient
 
 
-@pytest.fixture
+@pytest_asyncio.fixture
 async def test_user(client: AsyncClient, sample_user_data):
     """Create a test user and return the response data."""
     response = await client.post("/users", json=sample_user_data)
