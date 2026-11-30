@@ -3,24 +3,27 @@ Pytest configuration and fixtures for MemoryCore tests.
 """
 
 import asyncio
+import os
 from typing import AsyncGenerator, Generator
 from uuid import uuid4
 
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool
 
 from app.database import Base, get_session
 from app.main import app
 
 
-# Test database URL (in-memory SQLite for speed)
-# Note: For full pgvector testing, use a real PostgreSQL database
-TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
+# The models use pgvector and PostgreSQL types, so tests need a real
+# PostgreSQL database with the vector extension available.
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL",
+    "postgresql+asyncpg://memorycore:memorycore@localhost:5432/memorycore_test",
+)
 
 
 @pytest.fixture(scope="session")
@@ -34,13 +37,10 @@ def event_loop() -> Generator[asyncio.AbstractEventLoop, None, None]:
 @pytest_asyncio.fixture(scope="function")
 async def async_engine():
     """Create an async test database engine."""
-    engine = create_async_engine(
-        TEST_DATABASE_URL,
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    
+    engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
+
     async with engine.begin() as conn:
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         await conn.run_sync(Base.metadata.create_all)
     
     yield engine

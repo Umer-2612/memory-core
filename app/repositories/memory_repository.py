@@ -6,8 +6,7 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
-from pgvector.sqlalchemy import Vector
-from sqlalchemy import select, update, delete, func, desc
+from sqlalchemy import select, delete, func, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.memory import Memory
@@ -40,7 +39,7 @@ class MemoryRepository:
             content=memory_data.content,
             memory_type=memory_data.memory_type,
             importance=memory_data.importance,
-            metadata=memory_data.metadata,
+            extra_metadata=memory_data.metadata,
             user_id=memory_data.user_id,
             conversation_id=memory_data.conversation_id,
             embedding=embedding,
@@ -124,7 +123,7 @@ class MemoryRepository:
                 Memory.user_id == user_id,
                 Memory.embedding.isnot(None),
             )
-            .having(similarity >= min_similarity)
+            .where(similarity >= min_similarity)
             .order_by(desc(similarity))
             .limit(limit)
         )
@@ -153,7 +152,7 @@ class MemoryRepository:
         if memory is None:
             return None
 
-        update_data = memory_data.model_dump(exclude_unset=True)
+        update_data = memory_data.model_dump(exclude_unset=True, by_alias=True)
         for field, value in update_data.items():
             setattr(memory, field, value)
 

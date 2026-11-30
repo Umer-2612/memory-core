@@ -3,10 +3,11 @@ Tests for memory endpoints.
 """
 
 import pytest
+import pytest_asyncio
 from httpx import AsyncClient
 
 
-@pytest.fixture
+@pytest_asyncio.fixture
 async def test_user(client: AsyncClient, sample_user_data):
     """Create a test user and return the response data."""
     response = await client.post("/users", json=sample_user_data)
@@ -192,3 +193,32 @@ async def test_memory_validation(client: AsyncClient, test_user):
     }
     response = await client.post("/memories", json=invalid_data)
     assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_search_memories_ranks_relevant_memory_first(client: AsyncClient, test_user):
+    """Semantic search returns the closest memory first."""
+    for content in (
+        "The user prefers Python for backend development.",
+        "The user's cat is called Biscuit.",
+    ):
+        response = await client.post(
+            "/memories",
+            json={"content": content, "user_id": test_user["id"]},
+        )
+        assert response.status_code == 201
+
+    response = await client.post(
+        "/memories/search",
+        json={
+            "query": "Which programming language does the user like?",
+            "user_id": test_user["id"],
+            "min_similarity": 0.0,
+        },
+    )
+
+    assert response.status_code == 200
+    results = response.json()
+    assert len(results) == 2
+    assert "Python" in results[0]["memory"]["content"]
+    assert results[0]["similarity"] >= results[1]["similarity"]

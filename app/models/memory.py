@@ -30,7 +30,7 @@ class Memory(Base):
         embedding: Vector embedding for similarity search
         memory_type: Type of memory (fact, episode, preference, etc.)
         importance: Importance score (0.0 to 1.0)
-        metadata: Additional metadata as JSON
+        extra_metadata: Additional metadata as JSON (column "metadata")
         user_id: Foreign key to User
         conversation_id: Optional foreign key to Conversation
         created_at: Timestamp of creation
@@ -65,7 +65,10 @@ class Memory(Base):
         nullable=False,
         default=0.5,
     )
-    metadata: Mapped[dict] = mapped_column(
+    # "metadata" is reserved on declarative models, so the attribute is
+    # renamed while the column keeps its original name.
+    extra_metadata: Mapped[dict] = mapped_column(
+        "metadata",
         JSON,
         nullable=False,
         default=dict,

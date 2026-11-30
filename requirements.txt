@@ -13,6 +13,10 @@ alembic==1.13.1
 
 # AI & Embeddings
 sentence-transformers==2.2.2
+# sentence-transformers 2.2.2 needs huggingface_hub < 0.26, and newer
+# transformers releases do not import with torch 2.1.
+transformers==4.36.2
+huggingface_hub==0.20.3
 anthropic==0.8.1
 numpy==1.26.3
 torch==2.1.2

@@ -7,7 +7,7 @@ import secrets
 from typing import Optional
 from uuid import UUID
 
-from sqlalchemy import select, update, delete
+from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
@@ -81,7 +81,7 @@ class UserRepository:
         result = await self.session.execute(
             select(User).where(
                 User.api_key_hash == api_key_hash,
-                User.is_active == True,
+                User.is_active.is_(True),
             )
         )
         return result.scalar_one_or_none()
@@ -95,7 +95,7 @@ class UserRepository:
         """List all users with pagination."""
         query = select(User)
         if active_only:
-            query = query.where(User.is_active == True)
+            query = query.where(User.is_active.is_(True))
         query = query.offset(skip).limit(limit)
 
         result = await self.session.execute(query)

@@ -26,7 +26,7 @@ class Context(Base):
         conversation_id: Foreign key to Conversation
         context_type: Type of context (system, user_info, retrieved_memories, etc.)
         content: The context content
-        metadata: Additional metadata as JSON
+        extra_metadata: Additional metadata as JSON (column "metadata")
         priority: Priority for context ordering
         token_count: Estimated token count for this context
         created_at: Timestamp of creation
@@ -56,7 +56,10 @@ class Context(Base):
         Text,
         nullable=False,
     )
-    metadata: Mapped[dict] = mapped_column(
+    # "metadata" is reserved on declarative models, so the attribute is
+    # renamed while the column keeps its original name.
+    extra_metadata: Mapped[dict] = mapped_column(
+        "metadata",
         JSON,
         nullable=False,
         default=dict,
