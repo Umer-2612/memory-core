@@ -123,7 +123,7 @@ class MemoryRepository:
                 Memory.user_id == user_id,
                 Memory.embedding.isnot(None),
             )
-            .having(similarity >= min_similarity)
+            .where(similarity >= min_similarity)
             .order_by(desc(similarity))
             .limit(limit)
         )
