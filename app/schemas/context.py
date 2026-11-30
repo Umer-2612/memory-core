@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 
 class ContextBase(BaseModel):
@@ -25,6 +25,8 @@ class ContextBase(BaseModel):
     )
     metadata: dict = Field(
         default_factory=dict,
+        # ORM objects expose this as extra_metadata; API payloads use metadata.
+        validation_alias=AliasChoices("extra_metadata", "metadata"),
         description="Additional metadata as JSON",
     )
     priority: int = Field(
@@ -65,7 +67,7 @@ class ContextUpdate(BaseModel):
         min_length=1,
         max_length=50000,
     )
-    metadata: Optional[dict] = None
+    metadata: Optional[dict] = Field(default=None, serialization_alias="extra_metadata")
     priority: Optional[int] = Field(default=None, ge=-100, le=100)
     expires_at: Optional[datetime] = None
 

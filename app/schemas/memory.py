@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 
 class MemoryBase(BaseModel):
@@ -31,6 +31,8 @@ class MemoryBase(BaseModel):
     )
     metadata: dict = Field(
         default_factory=dict,
+        # ORM objects expose this as extra_metadata; API payloads use metadata.
+        validation_alias=AliasChoices("extra_metadata", "metadata"),
         description="Additional metadata as JSON",
     )
 
@@ -64,7 +66,7 @@ class MemoryUpdate(BaseModel):
     )
     memory_type: Optional[str] = Field(default=None, max_length=50)
     importance: Optional[float] = Field(default=None, ge=0.0, le=1.0)
-    metadata: Optional[dict] = None
+    metadata: Optional[dict] = Field(default=None, serialization_alias="extra_metadata")
 
     @field_validator("memory_type")
     @classmethod

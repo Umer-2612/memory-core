@@ -40,7 +40,7 @@ class MemoryRepository:
             content=memory_data.content,
             memory_type=memory_data.memory_type,
             importance=memory_data.importance,
-            metadata=memory_data.metadata,
+            extra_metadata=memory_data.metadata,
             user_id=memory_data.user_id,
             conversation_id=memory_data.conversation_id,
             embedding=embedding,
@@ -153,7 +153,7 @@ class MemoryRepository:
         if memory is None:
             return None
 
-        update_data = memory_data.model_dump(exclude_unset=True)
+        update_data = memory_data.model_dump(exclude_unset=True, by_alias=True)
         for field, value in update_data.items():
             setattr(memory, field, value)
 

@@ -26,7 +26,7 @@ class ContextRepository:
             conversation_id=context_data.conversation_id,
             context_type=context_data.context_type,
             content=context_data.content,
-            metadata=context_data.metadata,
+            extra_metadata=context_data.metadata,
             priority=context_data.priority,
             token_count=self._estimate_tokens(context_data.content),
             expires_at=context_data.expires_at,
@@ -97,7 +97,7 @@ class ContextRepository:
         if context is None:
             return None
 
-        update_data = context_data.model_dump(exclude_unset=True)
+        update_data = context_data.model_dump(exclude_unset=True, by_alias=True)
         for field, value in update_data.items():
             setattr(context, field, value)
 
