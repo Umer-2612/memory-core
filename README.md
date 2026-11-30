@@ -1,374 +1,166 @@
-# 🧠 MemoryCore
+# MemoryCore
 
-**A production-ready FastAPI AI memory system with semantic search capabilities.**
+MemoryCore is a FastAPI service that stores text "memories" for users and finds them again by meaning. Each memory is embedded locally with sentence-transformers (`all-MiniLM-L6-v2`, 384 dimensions) and stored in PostgreSQL with pgvector. Search embeds the query and ranks memories by cosine similarity.
 
-MemoryCore enables AI systems to store, retrieve, and search memories using vector embeddings. It provides persistent memory for AI assistants, allowing them to remember context across conversations.
+It also keeps simple conversation histories, and it has an optional chat endpoint that pulls relevant memories into a prompt for Claude.
 
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.109.0-009688.svg)](https://fastapi.tiangolo.com)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-
----
-
-## ✨ Features
-
-- **🔍 Semantic Search**: Find memories using natural language queries with vector similarity
-- **💾 Persistent Storage**: PostgreSQL with pgvector for reliable vector storage
-- **🤖 Claude Integration**: Chat with Claude using memory-aware context (optional)
-- **🆓 Free Embeddings**: Uses sentence-transformers locally - no API costs
-- **🔒 Multi-User**: API key authentication with user isolation
-- **📊 Rich API**: RESTful endpoints with OpenAPI documentation
-- **🐳 Docker Ready**: One-command deployment with Docker Compose
-
----
-
-## 🏗️ Architecture
+## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                         API Layer                                │
-│  ┌──────────┐ ┌──────────────┐ ┌────────┐ ┌────────┐           │
-│  │ Memory   │ │ Conversation │ │ User   │ │ Health │           │
-│  │ Router   │ │ Router       │ │ Router │ │ Router │           │
-│  └────┬─────┘ └──────┬───────┘ └───┬────┘ └────────┘           │
-├───────┼──────────────┼─────────────┼────────────────────────────┤
-│       │              │             │    Service Layer           │
-│  ┌────┴─────┐ ┌──────┴──────┐ ┌────┴────┐ ┌───────────────┐    │
-│  │ Memory   │ │ Claude      │ │ Context │ │ Embedding     │    │
-│  │ Service  ├─┤ Service     │ │ Service │ │ Service       │    │
-│  └────┬─────┘ └─────────────┘ └────┬────┘ └───────────────┘    │
-├───────┼────────────────────────────┼────────────────────────────┤
-│       │                            │    Repository Layer        │
-│  ┌────┴─────────┐ ┌───────────────┴┐ ┌──────────────────────┐  │
-│  │ Memory      │ │ Conversation   │ │ User/Context         │  │
-│  │ Repository  │ │ Repository     │ │ Repositories         │  │
-│  └──────┬──────┘ └───────┬────────┘ └──────────┬───────────┘  │
-├─────────┴────────────────┴─────────────────────┴────────────────┤
-│                    PostgreSQL + pgvector                         │
-└─────────────────────────────────────────────────────────────────┘
+routers/       HTTP endpoints: users, memories, conversations, health
+services/      memory logic, embeddings, Claude client
+repositories/  SQLAlchemy queries, one per model
+models/        SQLAlchemy models (users, memories, conversations, contexts)
+schemas/       Pydantic request and response models
 ```
 
----
+Requests go router → service → repository → PostgreSQL. Everything is async (SQLAlchemy with asyncpg). The embedding model loads on startup and runs in-process on the CPU, so there is no external embedding API and no per-call cost.
 
-## 🚀 Quick Start
+Tables are created with `Base.metadata.create_all` when the app starts. There are no migrations yet.
 
-### Prerequisites
+## Running it
 
-- Python 3.11+
-- Docker & Docker Compose
-- (Optional) Anthropic API key for Claude integration
-
-### 1. Clone and Setup
+You need Docker. The compose file starts the API and a `pgvector/pgvector:pg16` database.
 
 ```bash
-# Clone the repository
-git clone <repository-url>
-cd memorycore
+docker compose -f docker/docker-compose.yml up -d --build
+```
 
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # or venv\Scripts\activate on Windows
+The first start downloads the embedding model (about 90 MB) into the `model-cache` volume. When `/health/ready` reports `"embeddings": true`, the API is ready:
 
-# Install dependencies
+```bash
+curl localhost:8000/health/ready
+```
+
+Interactive API docs are at http://localhost:8000/docs.
+
+The compose file publishes the API on port 8000 and Postgres on 5432. Set `API_PORT` or `DB_PORT` if those are taken. To use the chat endpoint, set `ANTHROPIC_API_KEY` before starting.
+
+To stop it, and to also delete the database and model cache:
+
+```bash
+docker compose -f docker/docker-compose.yml down      # stop
+docker compose -f docker/docker-compose.yml down -v   # stop and delete volumes
+```
+
+### Running without Docker
+
+Use Python 3.11 and a PostgreSQL instance with the `vector` extension available.
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env   # then set DATABASE_URL
+uvicorn app.main:app --reload
 ```
 
-### 2. Configure Environment
+## Example
 
 ```bash
-# Copy example environment file
-cp .env.example .env
-
-# Edit .env and add your settings
-# IMPORTANT: Add your Anthropic API key if you want Claude integration
-```
-
-### 3. Run with Docker
-
-```bash
-# Start all services
-docker-compose -f docker/docker-compose.yml up
-
-# Or run in background
-docker-compose -f docker/docker-compose.yml up -d
-```
-
-### 4. Access the API
-
-- **API Documentation**: http://localhost:8000/docs
-- **ReDoc**: http://localhost:8000/redoc
-- **Health Check**: http://localhost:8000/health
-
----
-
-## 📖 API Reference
-
-### Users
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/users` | Create a new user |
-| GET | `/users/{id}` | Get user by ID |
-| GET | `/users` | List all users |
-| PUT | `/users/{id}` | Update user |
-| DELETE | `/users/{id}` | Delete user |
-| POST | `/users/{id}/regenerate-api-key` | Regenerate API key |
-
-### Memories
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/memories` | Create a memory |
-| GET | `/memories/{id}` | Get memory by ID |
-| POST | `/memories/search` | Semantic search |
-| PUT | `/memories/{id}` | Update memory |
-| DELETE | `/memories/{id}` | Delete memory |
-| GET | `/memories/user/{user_id}` | List user's memories |
-| GET | `/memories/user/{user_id}/stats` | Get memory statistics |
-
-### Conversations
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/conversations` | Start conversation |
-| GET | `/conversations/{id}` | Get conversation |
-| POST | `/conversations/{id}/messages` | Add message |
-| POST | `/conversations/{id}/chat` | Chat with Claude |
-| POST | `/conversations/{id}/close` | Close conversation |
-| DELETE | `/conversations/{id}` | Delete conversation |
-
-### Health
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/health` | Basic health check |
-| GET | `/health/db` | Database connectivity |
-| GET | `/health/embeddings` | Embedding service status |
-| GET | `/health/ready` | Kubernetes readiness probe |
-| GET | `/health/live` | Kubernetes liveness probe |
-
----
-
-## 💡 Usage Examples
-
-### Create a User
-
-```bash
-curl -X POST "http://localhost:8000/users" \
+# Create a user (the response includes the user id)
+curl -X POST localhost:8000/users \
   -H "Content-Type: application/json" \
-  -d '{
-    "username": "alice",
-    "email": "alice@example.com",
-    "preferences": {"theme": "dark"}
-  }'
-```
+  -d '{"username": "alice", "email": "alice@example.com"}'
 
-Response:
-```json
-{
-  "id": "550e8400-e29b-41d4-a716-446655440000",
-  "username": "alice",
-  "email": "alice@example.com",
-  "preferences": {"theme": "dark"},
-  "is_active": true,
-  "api_key": "mc_abc123..."
-}
-```
-
-### Store a Memory
-
-```bash
-curl -X POST "http://localhost:8000/memories" \
+# Store a memory
+curl -X POST localhost:8000/memories \
   -H "Content-Type: application/json" \
-  -d '{
-    "content": "Alice prefers Python for backend development and uses VS Code as her editor",
-    "memory_type": "preference",
-    "importance": 0.8,
-    "user_id": "550e8400-e29b-41d4-a716-446655440000"
-  }'
-```
+  -d '{"content": "Alice prefers Python for backend work",
+       "memory_type": "preference", "importance": 0.8,
+       "user_id": "<user id>"}'
 
-### Search Memories
-
-```bash
-curl -X POST "http://localhost:8000/memories/search" \
+# Search by meaning
+curl -X POST localhost:8000/memories/search \
   -H "Content-Type: application/json" \
-  -d '{
-    "query": "What programming language does the user like?",
-    "user_id": "550e8400-e29b-41d4-a716-446655440000",
-    "limit": 5,
-    "min_similarity": 0.6
-  }'
+  -d '{"query": "Which language does the user like?",
+       "user_id": "<user id>", "limit": 5, "min_similarity": 0.3}'
 ```
 
-### Chat with Claude (requires API key)
+Search returns a list of `{"memory": {...}, "similarity": 0.xx}` objects, highest similarity first. `min_similarity` defaults to 0.5.
+
+## API
+
+Users
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/users` | Returns the user and a generated API key |
+| GET | `/users` | List users |
+| GET | `/users/{id}` | |
+| PUT | `/users/{id}` | |
+| DELETE | `/users/{id}` | |
+| POST | `/users/{id}/regenerate-api-key` | |
+
+Memories
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/memories` | Embeds the content and stores it |
+| GET | `/memories/{id}` | |
+| PUT | `/memories/{id}` | Re-embeds if the content changes |
+| DELETE | `/memories/{id}` | |
+| POST | `/memories/search` | Semantic search for one user |
+| GET | `/memories/user/{user_id}` | Optional `memory_type`, `skip`, `limit` |
+| GET | `/memories/user/{user_id}/stats` | Counts by type, average importance |
+| POST | `/memories/user/{user_id}/regenerate-embeddings` | Use after changing the embedding model |
+| GET | `/memories/conversation/{conversation_id}` | |
+
+`memory_type` is one of `general`, `fact`, `episode`, `preference`, `instruction`, `summary`. `importance` is a float from 0 to 1.
+
+Conversations
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/conversations` | Optional `initial_message` |
+| GET | `/conversations/{id}` | |
+| GET | `/conversations/user/{user_id}` | |
+| PUT | `/conversations/{id}` | |
+| DELETE | `/conversations/{id}` | |
+| POST | `/conversations/{id}/messages` | Append a message |
+| GET | `/conversations/{id}/messages` | Optional `limit` (most recent N) |
+| POST | `/conversations/{id}/chat` | Needs `ANTHROPIC_API_KEY`, otherwise 503 |
+| POST | `/conversations/{id}/close` | Marks it inactive |
+
+The chat endpoint searches the user's memories for the message, adds the matches to the prompt, calls Claude, and appends both turns to the conversation. It does not create new memories.
+
+Health: `/health`, `/health/db`, `/health/embeddings`, `/health/ready`, `/health/live`.
+
+## Configuration
+
+Settings come from environment variables or `.env` (see `.env.example`). The ones that matter:
+
+| Variable | Default |
+|---|---|
+| `DATABASE_URL` | `postgresql+asyncpg://memorycore:memorycore@localhost:5432/memorycore` |
+| `ANTHROPIC_API_KEY` | unset (chat disabled) |
+| `CLAUDE_MODEL` | `claude-3-sonnet-20240229` |
+| `EMBEDDING_MODEL` | `all-MiniLM-L6-v2` |
+| `EMBEDDING_DIMENSION` | `384` (must match the model) |
+| `MAX_MEMORIES_PER_USER` | `10000` |
+| `LOG_LEVEL` | `INFO` |
+
+## Tests
+
+The tests use FastAPI's test client against a real PostgreSQL database with pgvector, because the models use pgvector and PostgreSQL column types. Point `TEST_DATABASE_URL` at an empty database (tables are created and dropped per test):
 
 ```bash
-curl -X POST "http://localhost:8000/conversations/{conversation_id}/chat" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "message": "What code editor should I recommend for this user?",
-    "use_memories": true,
-    "max_memories": 5
-  }'
+docker run -d --name memorycore-test-db -p 55432:5432 \
+  -e POSTGRES_USER=memorycore -e POSTGRES_PASSWORD=memorycore \
+  -e POSTGRES_DB=memorycore_test pgvector/pgvector:pg16
+
+export TEST_DATABASE_URL=postgresql+asyncpg://memorycore:memorycore@localhost:55432/memorycore_test
+pytest -q
+ruff check .
 ```
 
----
+The search test loads the real embedding model. CI runs ruff and pytest against a pgvector service container on every pull request.
 
-## ⚙️ Configuration
+## Limits
 
-### Environment Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `DATABASE_URL` | `postgresql+asyncpg://...` | PostgreSQL connection string |
-| `API_HOST` | `0.0.0.0` | API host address |
-| `API_PORT` | `8000` | API port |
-| `API_DEBUG` | `false` | Enable debug mode |
-| `SECRET_KEY` | - | JWT secret key |
-| `ANTHROPIC_API_KEY` | - | Anthropic API key (optional) |
-| `CLAUDE_MODEL` | `claude-3-sonnet-20240229` | Claude model to use |
-| `EMBEDDING_MODEL` | `all-MiniLM-L6-v2` | Sentence transformer model |
-| `EMBEDDING_DIMENSION` | `384` | Embedding vector dimension |
-| `MAX_MEMORIES_PER_USER` | `10000` | Memory limit per user |
-| `SIMILARITY_THRESHOLD` | `0.7` | Default search threshold |
-
-### Memory Types
-
-| Type | Description |
-|------|-------------|
-| `general` | General information |
-| `fact` | Factual information |
-| `episode` | Specific events or interactions |
-| `preference` | User preferences |
-| `instruction` | Instructions or rules |
-| `summary` | Summarized information |
-
----
-
-## 🧪 Testing
-
-```bash
-# Run all tests
-pytest tests/ -v
-
-# Run with coverage
-pytest tests/ -v --cov=app --cov-report=html
-
-# Run specific test file
-pytest tests/test_memory.py -v
-```
-
----
-
-## 🐳 Docker Commands
-
-```bash
-# Build the image
-docker-compose -f docker/docker-compose.yml build
-
-# Start services
-docker-compose -f docker/docker-compose.yml up -d
-
-# View logs
-docker-compose -f docker/docker-compose.yml logs -f api
-
-# Stop services
-docker-compose -f docker/docker-compose.yml down
-
-# Remove volumes (WARNING: deletes data)
-docker-compose -f docker/docker-compose.yml down -v
-```
-
----
-
-## 📁 Project Structure
-
-```
-memorycore/
-├── app/
-│   ├── __init__.py
-│   ├── main.py              # FastAPI application
-│   ├── config.py            # Configuration management
-│   ├── database.py          # Database connection
-│   ├── models/              # SQLAlchemy models
-│   │   ├── memory.py
-│   │   ├── conversation.py
-│   │   ├── user.py
-│   │   └── context.py
-│   ├── schemas/             # Pydantic schemas
-│   │   ├── memory.py
-│   │   ├── conversation.py
-│   │   ├── user.py
-│   │   └── context.py
-│   ├── repositories/        # Database operations
-│   │   ├── memory_repository.py
-│   │   ├── conversation_repository.py
-│   │   ├── user_repository.py
-│   │   └── context_repository.py
-│   ├── services/            # Business logic
-│   │   ├── embedding_service.py
-│   │   ├── memory_service.py
-│   │   ├── claude_service.py
-│   │   └── context_service.py
-│   └── routers/             # API endpoints
-│       ├── memory.py
-│       ├── conversation.py
-│       ├── user.py
-│       └── health.py
-├── docker/
-│   ├── Dockerfile
-│   ├── docker-compose.yml
-│   └── init-db.sql
-├── tests/
-│   ├── conftest.py
-│   ├── test_user.py
-│   ├── test_memory.py
-│   └── test_conversation.py
-├── .env.example
-├── .gitignore
-├── .dockerignore
-├── requirements.txt
-└── README.md
-```
-
----
-
-## 🔑 Key Design Decisions
-
-1. **Free Local Embeddings**: Uses `sentence-transformers/all-MiniLM-L6-v2` for embeddings - completely free and runs locally with no API costs.
-
-2. **384-Dimensional Vectors**: MiniLM produces 384-dim vectors (vs 1536 for OpenAI). This is sufficient for most use cases and more efficient for storage/search.
-
-3. **Optional Claude Integration**: The system works without an Anthropic API key. Memory storage and search are fully functional. Claude is only needed for the `/chat` endpoint.
-
-4. **Clean Architecture**: Separated into layers (routers → services → repositories → database) for maintainability and testability.
-
-5. **Async First**: Built with async/await throughout for high performance.
-
----
-
-## 📝 License
-
-MIT License - see [LICENSE](LICENSE) for details.
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
----
-
-## 🙏 Acknowledgments
-
-- [FastAPI](https://fastapi.tiangolo.com/) - Modern Python web framework
-- [pgvector](https://github.com/pgvector/pgvector) - Vector similarity search for PostgreSQL
-- [sentence-transformers](https://www.sbert.net/) - State-of-the-art embeddings
-- [Anthropic](https://www.anthropic.com/) - Claude AI
+- There is no authentication. `POST /users` issues an API key, but no endpoint checks it, so any client can read or change any user's data. Don't expose this to the internet as is.
+- CORS allows every origin.
+- The default `CLAUDE_MODEL` is a retired model, and the `anthropic` SDK pin is old. Set `CLAUDE_MODEL` to a current model if you use chat. The chat endpoint has no tests.
+- The schema is created on startup with no migrations, so model changes need a manual migration or a fresh database.
+- `SECRET_KEY`, `SIMILARITY_THRESHOLD` and `DEFAULT_SEARCH_LIMIT` are read into settings but nothing uses them yet. The same goes for the `contexts` table and `ContextService`, which no endpoint exposes.
+- Embeddings run on the CPU inside the API process, which is fine for small volumes but will limit throughput.
