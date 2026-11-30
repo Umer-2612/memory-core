@@ -99,13 +99,16 @@ class Conversation(Base):
 
     def add_message(self, role: str, content: str) -> None:
         """Add a message to the conversation history."""
-        if self.messages is None:
-            self.messages = []
-        self.messages.append({
-            "role": role,
-            "content": content,
-            "timestamp": datetime.utcnow().isoformat(),
-        })
+        # Assign a new list: in-place appends to a plain JSON column are not
+        # tracked by SQLAlchemy, so the change would never be saved.
+        self.messages = [
+            *(self.messages or []),
+            {
+                "role": role,
+                "content": content,
+                "timestamp": datetime.utcnow().isoformat(),
+            },
+        ]
 
     def __repr__(self) -> str:
         return f"<Conversation(id={self.id}, title={self.title}, messages={self.message_count})>"
